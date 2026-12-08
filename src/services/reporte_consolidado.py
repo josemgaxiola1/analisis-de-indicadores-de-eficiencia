@@ -191,11 +191,15 @@ def _seccion_tabla_prioridad(ax, datos):
         for _, row in combinado.iterrows()
     ]
 
+    # Nota: el bbox explícito ya fija la altura total de la tabla a esta Axes;
+    # llamar tabla.scale(1, factor) DESPUÉS de dar un bbox multiplica esa altura
+    # ya fijada, así que con muchas filas (31+) el resultado se sale del bbox y
+    # se monta sobre lo que esté arriba (incluido el título de la figura). No
+    # usar scale() aquí — el bbox ya controla el tamaño exacto.
     tabla = ax.table(cellText=filas, colLabels=columnas, cellLoc="left", loc="upper left",
-                      colWidths=[0.12, 0.33, 0.1, 0.18, 0.27], bbox=[0, 0, 1, 0.95])
+                      colWidths=[0.12, 0.33, 0.1, 0.18, 0.27], bbox=[0, 0, 1, 0.92])
     tabla.auto_set_font_size(False)
     tabla.set_fontsize(9.5)
-    tabla.scale(1, 1.4)
 
     tendencia_colores = {
         "Empeorando": "#fdecec", "Estable": "#fff6e0", "Mejorando": "#eaf7ea",

@@ -5,7 +5,7 @@ import pandas as pd
 
 MESES = [
     "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-    "Julio", "Agosto", "Septiembre",
+    "Julio", "Agosto", "Septiembre", "Octubre",
 ]
 MES_ORDEN = {m: i for i, m in enumerate(MESES, start=1)}
 
