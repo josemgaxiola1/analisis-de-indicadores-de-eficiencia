@@ -37,18 +37,17 @@ def generar_reporte_consolidado(salida: str = "reports/reporte_consolidado.png")
         clasif = clasificar_sucursales(df)
         datos[NOMBRE_MOSTRAR[marca]] = {"df": df, "clasif": clasif}
 
-    fig = plt.figure(figsize=(15, 19), facecolor=COLOR_SURFACE)
+    fig = plt.figure(figsize=(15, 17), facecolor=COLOR_SURFACE)
     gs = fig.add_gridspec(
-        5, 1, height_ratios=[1.3, 1.4, 2.5, 4.0, 0.6],
-        hspace=0.4, top=0.92, bottom=0.02, left=0.06, right=0.96,
+        4, 1, height_ratios=[1.3, 1.4, 2.5, 3.0],
+        hspace=0.4, top=0.91, bottom=0.02, left=0.06, right=0.96,
     )
 
     _seccion_titulo(fig, datos)
     _seccion_kpis_globales(fig.add_subplot(gs[0]), datos)
     _seccion_kpis_por_marca(fig.add_subplot(gs[1]), datos)
     _seccion_evolucion_comparada(fig.add_subplot(gs[2]), datos)
-    revision_combinada = _seccion_tabla_prioridad(fig.add_subplot(gs[3]), datos)
-    _seccion_conclusion(fig.add_subplot(gs[4]), revision_combinada)
+    _seccion_tabla_prioridad(fig.add_subplot(gs[3]), datos)
 
     fig.savefig(salida, dpi=170, facecolor=COLOR_SURFACE, bbox_inches="tight")
     plt.close(fig)
@@ -162,6 +161,9 @@ def _seccion_evolucion_comparada(ax, datos):
     ax.legend(loc="upper left", frameon=False, fontsize=11)
 
 
+MAX_SUCURSALES_TABLA = 16
+
+
 def _seccion_tabla_prioridad(ax, datos):
     ax.axis("off")
 
@@ -171,10 +173,11 @@ def _seccion_tabla_prioridad(ax, datos):
         rev.insert(0, "Marca", marca)
         frames.append(rev)
     import pandas as pd
-    combinado = pd.concat(frames, ignore_index=True).sort_values("Promedio_Estrellas")
+    combinado_total = pd.concat(frames, ignore_index=True).sort_values("Promedio_Estrellas")
+    combinado = combinado_total.head(MAX_SUCURSALES_TABLA)
 
     ax.set_title(
-        f"Sucursales prioritarias — seguimiento específico ({len(combinado)})",
+        f"Sucursales prioritarias — las {len(combinado)} más bajas de {len(combinado_total)} en Revisión",
         fontsize=15, fontweight="bold", color=COLOR_CATEGORIA["Revisión"], loc="left", pad=14,
     )
 
@@ -220,34 +223,6 @@ def _seccion_tabla_prioridad(ax, datos):
                 cell.set_facecolor(tendencia_colores.get(texto, "white"))
 
     return combinado
-
-
-def _seccion_conclusion(ax, revision_combinada):
-    ax.axis("off")
-    empeorando = (revision_combinada["Tendencia"] == "📉 Empeorando").sum()
-    sin_datos = (revision_combinada["Tendencia"] == "⚠️ Sin datos recientes").sum()
-    inventario = revision_combinada["Métrica Débil"].str.contains("Inventario").sum()
-
-    texto = (
-        f"⚠ Solicitud de apoyo: {len(revision_combinada)} sucursales (ambas marcas) requieren seguimiento "
-        f"prioritario — {empeorando} van empeorando y {inventario} fallan en Inventario, la causa más común. "
-    )
-    if sin_datos:
-        texto += f"{sin_datos} dejaron de reportar en el trimestre más reciente y deben validarse. "
-    texto += "Se pide apoyo del área correspondiente para intervenir estos puntos."
-
-    box = FancyBboxPatch(
-        (0, 0.05), 1, 0.85,
-        boxstyle="round,pad=0.01,rounding_size=0.02",
-        linewidth=1, edgecolor=COLOR_CATEGORIA["Revisión"], facecolor="#fdecec",
-        transform=ax.transAxes, clip_on=False,
-    )
-    ax.add_patch(box)
-    ax.text(
-        0.015, 0.47, texto,
-        transform=ax.transAxes, ha="left", va="center", fontsize=11,
-        color=COLOR_TEXT_PRIMARY, wrap=True,
-    )
 
 
 if __name__ == "__main__":

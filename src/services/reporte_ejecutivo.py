@@ -17,6 +17,7 @@ COLOR_CATEGORIA = {
     "Revisión": "#d03b3b",
 }
 ORDEN_CATEGORIAS = ["Revisión", "Más o menos", "Cumple", "Excelente"]
+MAX_SUCURSALES_TABLA = 16
 
 
 def generar_reporte(
@@ -26,18 +27,18 @@ def generar_reporte(
 ) -> str:
     df = cargar_todos_los_meses(data_dir)
     clasif = clasificar_sucursales(df)
-    revision = clasif[clasif["Categoría"] == "Revisión"].sort_values("Promedio_Estrellas")
+    revision_total = clasif[clasif["Categoría"] == "Revisión"].sort_values("Promedio_Estrellas")
+    revision = revision_total.head(MAX_SUCURSALES_TABLA)
 
-    fig = plt.figure(figsize=(14, 16.3), facecolor=COLOR_SURFACE)
+    fig = plt.figure(figsize=(14, 15.3), facecolor=COLOR_SURFACE)
     gs = fig.add_gridspec(
-        4, 1, height_ratios=[1.3, 2.4, 3.7, 0.5], hspace=0.45, top=0.9, bottom=0.02, left=0.07, right=0.95
+        3, 1, height_ratios=[1.3, 2.4, 3.7], hspace=0.45, top=0.9, bottom=0.02, left=0.07, right=0.95
     )
 
     _seccion_titulo(fig, df, unidad)
     _seccion_kpis(fig.add_subplot(gs[0]), df, clasif)
     _seccion_evolucion(fig.add_subplot(gs[1]), df)
-    _seccion_tabla_revision(fig.add_subplot(gs[2]), revision)
-    _seccion_conclusion(fig.add_subplot(gs[3]), revision)
+    _seccion_tabla_revision(fig.add_subplot(gs[2]), revision, len(revision_total))
 
     fig.savefig(salida, dpi=170, facecolor=COLOR_SURFACE, bbox_inches="tight")
     plt.close(fig)
@@ -135,10 +136,13 @@ def _seccion_evolucion(ax, df):
     ax.set_ylabel("")
 
 
-def _seccion_tabla_revision(ax, revision):
+def _seccion_tabla_revision(ax, revision, total_en_revision):
     ax.axis("off")
+    titulo = f"Sucursales en Revisión — las {len(revision)} más bajas"
+    if total_en_revision > len(revision):
+        titulo += f" de {total_en_revision}"
     ax.set_title(
-        f"Sucursales en Revisión — seguimiento específico ({len(revision)})",
+        titulo,
         fontsize=14, fontweight="bold", color=COLOR_CATEGORIA["Revisión"], loc="left", pad=14,
     )
 
@@ -155,11 +159,13 @@ def _seccion_tabla_revision(ax, revision):
         for _, row in revision.iterrows()
     ]
 
+    # El bbox explícito ya fija la altura total de la tabla a esta Axes; no se
+    # llama tabla.scale() después porque eso multiplicaría esa altura ya fijada
+    # y podría sacar la tabla de su área (ver mismo comentario en reporte_consolidado.py).
     tabla = ax.table(cellText=filas, colLabels=columnas, cellLoc="left", loc="upper left",
-                      colWidths=[0.42, 0.16, 0.18, 0.24], bbox=[0, 0, 1, 0.94])
+                      colWidths=[0.42, 0.16, 0.18, 0.24], bbox=[0, 0, 1, 0.9])
     tabla.auto_set_font_size(False)
-    tabla.set_fontsize(10)
-    tabla.scale(1, 1.55)
+    tabla.set_fontsize(11)
 
     tendencia_colores = {
         "Empeorando": "#fdecec",
@@ -180,33 +186,6 @@ def _seccion_tabla_revision(ax, revision):
                 texto = filas[r - 1][2]
                 cell.set_facecolor(tendencia_colores.get(texto, "white"))
 
-
-def _seccion_conclusion(ax, revision):
-    ax.axis("off")
-    empeorando = (revision["Tendencia"] == "📉 Empeorando").sum()
-    sin_datos = (revision["Tendencia"] == "⚠️ Sin datos recientes").sum()
-    inventario = revision["Métrica Débil"].str.contains("Inventario").sum()
-
-    texto = (
-        f"⚠ Solicitud de apoyo: {len(revision)} sucursales requieren seguimiento prioritario — "
-        f"{empeorando} van empeorando y {inventario} fallan en Inventario, la causa más común. "
-    )
-    if sin_datos:
-        texto += f"Además, {sin_datos} dejaron de reportar en el trimestre más reciente y deben validarse (¿cierre, fusión, error de captura?). "
-    texto += "Se pide apoyo del área correspondiente para intervenir estos puntos."
-
-    box = FancyBboxPatch(
-        (0, 0.05), 1, 0.85,
-        boxstyle="round,pad=0.01,rounding_size=0.02",
-        linewidth=1, edgecolor=COLOR_CATEGORIA["Revisión"], facecolor="#fdecec",
-        transform=ax.transAxes, clip_on=False,
-    )
-    ax.add_patch(box)
-    ax.text(
-        0.02, 0.47, texto,
-        transform=ax.transAxes, ha="left", va="center", fontsize=10.5,
-        color=COLOR_TEXT_PRIMARY, wrap=True,
-    )
 
 
 if __name__ == "__main__":
