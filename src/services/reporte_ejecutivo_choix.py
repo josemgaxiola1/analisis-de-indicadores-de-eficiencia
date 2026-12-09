@@ -22,21 +22,23 @@ TENDENCIA_COLORES = {
 }
 
 
+MAX_SUCURSALES_TABLA = 16
+
+
 def generar_reporte(data_dir: str = None, salida: str = "reports/reporte_ejecutivo_choix.png") -> str:
     df = cargar_todos_los_meses(data_dir) if data_dir else cargar_todos_los_meses()
     clasif = clasificar_sucursales(df)
     criticas = clasif[clasif["Categoría"] == "Crítico"].sort_values("Promedio_Alcance")
 
-    fig = plt.figure(figsize=(15, 17), facecolor=COLOR_SURFACE)
+    fig = plt.figure(figsize=(15, 16), facecolor=COLOR_SURFACE)
     gs = fig.add_gridspec(
-        4, 1, height_ratios=[1.3, 2.4, 3.8, 0.7], hspace=0.42, top=0.91, bottom=0.02, left=0.06, right=0.96,
+        3, 1, height_ratios=[1.3, 2.4, 3.8], hspace=0.42, top=0.91, bottom=0.02, left=0.06, right=0.96,
     )
 
     _seccion_titulo(fig, df, clasif)
     _seccion_kpis(fig.add_subplot(gs[0]), df, clasif)
     _seccion_evolucion(fig.add_subplot(gs[1]), df)
     _seccion_tabla(fig.add_subplot(gs[2]), clasif)
-    _seccion_conclusion(fig.add_subplot(gs[3]), df, clasif, criticas)
 
     fig.savefig(salida, dpi=170, facecolor=COLOR_SURFACE, bbox_inches="tight")
     plt.close(fig)
@@ -70,9 +72,10 @@ def _seccion_kpis(ax, df, clasif):
     importe_2025 = df["Importe 2025"].sum()
     crecimiento_global = (importe_total - importe_2025) / importe_2025 * 100
     n_critico = (clasif["Categoría"] == "Crítico").sum()
+    n_meses = df["Mes"].nunique()
 
     tarjetas = [
-        ("Ventas acumuladas\n(9 meses)", f"${importe_total/1e6:.1f}M", COLOR_TEXT_PRIMARY),
+        (f"Ventas acumuladas\n({n_meses} meses)", f"${importe_total/1e6:.1f}M", COLOR_TEXT_PRIMARY),
         ("Alcance de meta\nglobal (ponderado)", f"{alcance_global:.1f}%", COLOR_CATEGORIA["Crítico"]),
         ("Crecimiento vs\nmismo periodo 2025", f"{crecimiento_global:+.1f}%", COLOR_CATEGORIA["Sobresaliente"]),
         ("Sucursales en\nnivel Crítico", f"{n_critico}", COLOR_CATEGORIA["Crítico"]),
@@ -123,14 +126,20 @@ def _seccion_evolucion(ax, df):
 
 def _seccion_tabla(ax, clasif):
     ax.axis("off")
+    clasif_ordenado = clasif.sort_values("Promedio_Alcance")
+    tabla_mostrar = clasif_ordenado.head(MAX_SUCURSALES_TABLA)
+
+    titulo = f"Las {len(tabla_mostrar)} sucursales con menor alcance de meta"
+    if len(clasif_ordenado) > len(tabla_mostrar):
+        titulo += f" (de {len(clasif_ordenado)} evaluadas)"
     ax.set_title(
-        f"Las {len(clasif)} sucursales — ranking por % de alcance de meta promedio",
+        titulo,
         fontsize=14.5, fontweight="bold", color=COLOR_TEXT_PRIMARY, loc="left", pad=14,
     )
 
     columnas = ["Sucursal", "Alcance\nmeta", "Categoría", "Tendencia", "Crec. vs 2025", "Ticket prom."]
     filas = []
-    for _, row in clasif.iterrows():
+    for _, row in tabla_mostrar.iterrows():
         crecimiento = row["% Crecimiento Acumulado vs 2025"]
         crec_texto = "Nueva" if row["Sucursal Nueva (sin 2025)"] else (
             f"{crecimiento:+.0f}%" if pd_notna(crecimiento) else "N/D"
@@ -144,11 +153,12 @@ def _seccion_tabla(ax, clasif):
             tendencia_texto, crec_texto, f"${row['Ticket Promedio']:.0f}",
         ])
 
+    # El bbox explícito ya fija la altura total de la tabla a esta Axes; no se
+    # llama tabla.scale() después (ver comentario en reporte_consolidado.py).
     tabla = ax.table(cellText=filas, colLabels=columnas, cellLoc="left", loc="upper left",
-                      colWidths=[0.34, 0.11, 0.16, 0.17, 0.13, 0.12], bbox=[0, 0, 1, 0.93])
+                      colWidths=[0.34, 0.11, 0.16, 0.17, 0.13, 0.12], bbox=[0, 0, 1, 0.9])
     tabla.auto_set_font_size(False)
-    tabla.set_fontsize(9.5)
-    tabla.scale(1, 1.5)
+    tabla.set_fontsize(10.5)
 
     for (r, c), cell in tabla.get_celld().items():
         cell.set_edgecolor(COLOR_GRID)
@@ -163,35 +173,6 @@ def _seccion_tabla(ax, clasif):
                 cell.set_text_props(color=COLOR_CATEGORIA.get(cat, COLOR_TEXT_PRIMARY), fontweight="bold")
             if c == 3:
                 cell.set_facecolor(TENDENCIA_COLORES.get(filas[r - 1][3], "white"))
-
-
-def _seccion_conclusion(ax, df, clasif, criticas):
-    ax.axis("off")
-    importe_total = df["Importe 2026"].sum()
-    meta_total = df["Meta Mensual"].sum()
-    alcance_global = importe_total / meta_total * 100
-    nuevas = clasif["Sucursal Nueva (sin 2025)"].sum()
-
-    texto = (
-        f"⚠ Hallazgo principal: el alcance de meta global del periodo es de {alcance_global:.0f}% — "
-        f"ningún mes individual ha alcanzado el 100% de la meta. {len(criticas)} sucursales están en nivel "
-        f"Crítico (cuartil más bajo de alcance). {nuevas} sucursales son de apertura reciente y no cuentan "
-        "con histórico 2025 para comparar crecimiento. Se recomienda revisar el proceso de fijación de metas "
-        "(el monto mensual varía fuertemente mes a mes) y priorizar intervención en las sucursales críticas."
-    )
-
-    box = FancyBboxPatch(
-        (0, 0.05), 1, 0.88,
-        boxstyle="round,pad=0.01,rounding_size=0.02",
-        linewidth=1, edgecolor=COLOR_CATEGORIA["Crítico"], facecolor="#fdecec",
-        transform=ax.transAxes, clip_on=False,
-    )
-    ax.add_patch(box)
-    ax.text(
-        0.015, 0.47, texto,
-        transform=ax.transAxes, ha="left", va="center", fontsize=10.8,
-        color=COLOR_TEXT_PRIMARY, wrap=True,
-    )
 
 
 def pd_notna(valor) -> bool:

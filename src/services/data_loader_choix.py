@@ -4,9 +4,15 @@ import re
 
 import pandas as pd
 
-from src.services.data_loader import MESES, MES_ORDEN
+from src.services.data_loader import MESES as MESES_CALZAPATO_KELDER
 
 DATA_DIR_CHOIX = "data/raw/CHOIX"
+
+# Choix lleva su propio calendario de meses disponibles: no siempre coincide
+# con Calzapato/Kelder (ej. Choix ya tiene Noviembre cuando las otras dos
+# unidades aún no lo suben), así que no se reutiliza MESES/MES_ORDEN tal cual.
+MESES = MESES_CALZAPATO_KELDER + ["Noviembre"]
+MES_ORDEN = {m: i for i, m in enumerate(MESES, start=1)}
 
 COLUMNAS_ORIGEN = [
     "Sucursal", "Plaza", "Supervisor", "Meta Mensual",
@@ -34,7 +40,10 @@ def _normalizar(texto: str) -> str:
 
 def _leer_mes(mes: str, data_dir: str) -> pd.DataFrame:
     ruta = _resolver_archivo(mes, data_dir)
-    df = pd.read_excel(ruta, sheet_name="Ventas", header=1)
+    # El nombre de la hoja de ventas varía entre archivos ("Ventas" o "Hoja1"),
+    # así que se toma la primera hoja en vez de asumir un nombre fijo.
+    primera_hoja = pd.ExcelFile(ruta).sheet_names[0]
+    df = pd.read_excel(ruta, sheet_name=primera_hoja, header=1)
     df = df[COLUMNAS_ORIGEN].copy()
     df = df[df["Sucursal"].notna() & (df["Sucursal"] != "TOTALES")]
 
